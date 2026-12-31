@@ -181,8 +181,9 @@ if app_mode == "🧊 Dispatch Console":
                                     )
                             
                             # B. Intercept Final Generation
-                            if latest_msg.content:
-                                final_response = latest_msg.content
+                            # .text works for every provider; Claude's .content is a list of blocks
+                            if latest_msg.text:
+                                final_response = str(latest_msg.text)
                                 status.update(label="📝 Generating Operational Resolution Report...")
                                 
                                 write_audit_log(

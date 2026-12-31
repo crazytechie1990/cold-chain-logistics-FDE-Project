@@ -32,7 +32,14 @@ class AgentState(TypedDict):
 
 AGENT_LLM_SETTING = os.getenv("Agent_llm", "OLLAMA").strip().upper()
 
-if AGENT_LLM_SETTING == "OPENAI":
+if AGENT_LLM_SETTING == "CLAUDE":
+    claude_model = os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip()
+    print(f"🧠 Brain Mode: Utilizing Anthropic Claude ({claude_model})...")
+    from langchain_anthropic import ChatAnthropic
+    # Reads ANTHROPIC_API_KEY from .env. No temperature: current Claude models reject it.
+    llm = ChatAnthropic(model=claude_model, max_tokens=16000)
+
+elif AGENT_LLM_SETTING == "OPENAI":
     print("🤖 Brain Mode: Utilizing Cloud OpenAI Reasoner (gpt-4o)...")
     from langchain_openai import ChatOpenAI
     llm = ChatOpenAI(model="gpt-4o", temperature=0)
@@ -101,19 +108,23 @@ if __name__ == "__main__":
     system_prompt = SystemMessage(content=system_instructions)
     
     thread_config = {"configurable": {"thread_id": "production_test_1"}}
-    fde_agent.invoke({"messages": [system_prompt]}, config=thread_config)
+    # Sent with the first question, because Claude rejects a request with no user message
+    pending_messages = [system_prompt]
     
     while True:
         user_input = input("\nDispatcher > ")
         if user_input.lower() in ['exit', 'quit']:
             break
             
-        events = fde_agent.stream({"messages": [("user", user_input)]}, config=thread_config, stream_mode="updates")
+        turn_messages = pending_messages + [("user", user_input)]
+        pending_messages = []
+        events = fde_agent.stream({"messages": turn_messages}, config=thread_config, stream_mode="updates")
         for event in events:
             for node_name, node_state in event.items():
                 if node_name == "tools":
                     print("   [System] 🔄 Retrieving external data elements via ToolNode...")
                 elif node_name == "reasoner":
                     latest_msg = node_state["messages"][-1]
-                    if latest_msg.content:
-                        print(f"\n🤖 FDE Agent:\n{latest_msg.content}")
+                    # .text works for every provider; Claude's .content is a list of blocks
+                    if latest_msg.text:
+                        print(f"\n🤖 FDE Agent:\n{latest_msg.text}")
